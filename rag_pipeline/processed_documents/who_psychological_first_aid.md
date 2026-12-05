@@ -452,27 +452,27 @@ The three basic action principles of PFA are look, listen and link. These action
 
 - **look** »» Check for people with obvious urgent basic needs.
 
-- »» Check for people with serious distress reactions.
+   - »» Check for people with serious distress reactions.
 
 - »» Approach people who may need support.
 
 - **liSten** »» Ask about people’s needs and concerns.
 
-- »» Listen to people, and help them to feel calm.
+   - »» Listen to people, and help them to feel calm.
 
 - »» Help people address basic needs and access services. »» Help people cope with problems.
 
 - **link**
 
-- »» Give information.
+   - »» Give information.
 
-- »» Connect people with loved ones and social support.
+   - »» Connect people with loved ones and social support.
 
 - » Check for safety.
 
 - **look** » Check for people with obvious urgent basic needs.
 
-- » Check for people with serious distress reactions.
+   - » Check for people with serious distress reactions.
 
 Crisis situations can change rapidly. What you find at the scene may be different from what you learned before entering the crisis situation. Therefore, it is important to take time – even
 
@@ -564,11 +564,11 @@ Listening properly to people you are helping is essential to understand their si
 
 - »» Try to keep the person safe.
 
-- »» Remove the person from immediate danger, if it is safe to do so.
+   - »» Remove the person from immediate danger, if it is safe to do so.
 
-- »» Try to protect the person from exposure to the media for their privacy and dignity.
+   - »» Try to protect the person from exposure to the media for their privacy and dignity.
 
-- »» If the person is very distressed, try to make sure they are not alone.
+   - »» If the person is very distressed, try to make sure they are not alone.
 
 #### **2. aSk about people’S needS and concernS:**
 
@@ -600,13 +600,13 @@ Some people who experience a crisis situation may be very anxious or upset. They
 
 - »» If someone feels unreal or disconnected from their surroundings, it may help them to make contact with their current environment and themselves. You can do this by asking them to:
 
-- »» Place and feel their feet on the floor.
+   - »» Place and feel their feet on the floor.
 
-- »» Tap their fingers or hands on their lap.
+   - »» Tap their fingers or hands on their lap.
 
-- »» Notice some non-distressing things in their environment, such as things they can see, hear or feel. Have them tell you what they see and hear.
+   - »» Notice some non-distressing things in their environment, such as things they can see, hear or feel. Have them tell you what they see and hear.
 
-- »» Encourage the person to focus on their breathing, and to breathe slowly.
+   - »» Encourage the person to focus on their breathing, and to breathe slowly.
 
 23 _Psychological first aid:_ Guide for field workers
 
@@ -678,7 +678,7 @@ Everyone has natural ways of coping. Encourage people to use their own positive 
 
 - **_Discourage_** »» Don’t take drugs, smoke or drink alcohol. **_negative coping_** »» Don’t sleep all day. **_strategies_**
 
-- »» Don’t work all the time without any rest or relaxation. »» Don’t isolate yourself from friends and loved ones. »» Don’t neglect basic personal hygiene. »» Don’t be violent.
+   - »» Don’t work all the time without any rest or relaxation. »» Don’t isolate yourself from friends and loved ones. »» Don’t neglect basic personal hygiene. »» Don’t be violent.
 
 _Psychological first aid:_ Guide for field workers             26
 
@@ -1333,7 +1333,7 @@ Providing PFA responsibly means:
 
 4. Look after yourself.
 
-- »» Learn about the crisis event.
+   - »» Learn about the crisis event.
 
 #### **prepare**
 
@@ -1372,6 +1372,7 @@ Providing PFA responsibly means:
 #### **ethicS:**
 
 Ethical do’s and don’ts are offered as guidance to avoid causing further harm to the person, to provide the best care possible and to act only in their best interest. Offer help in ways that are most appropriate and comfortable to the people you are supporting. Consider what this ethical guidance means in terms of your cultural context.
+
 - »» Be honest and trustworthy.
 
 - »» Respect people’s right to make their own decisions.

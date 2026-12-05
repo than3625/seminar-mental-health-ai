@@ -40,15 +40,15 @@ From research we know that many emotions can overwhelm us when someone tells us 
 
 - D) If they and the perpetrator(s) are all from marginalized communities (i.e., communities of color, LGBT community):
 
-- » If requested, can help them think through the pros and cons of telling what happened to formal sources, like school officials and police
+   - » If requested, can help them think through the pros and cons of telling what happened to formal sources, like school officials and police
 
 **1**
 
-- » Can remind them that what happened is not a negative reflection on their entire community
+   - » Can remind them that what happened is not a negative reflection on their entire community
 
-- » Let them know that they are not responsible for protecting the perpetrator(s) and the community from discrimination because of the perpetrator(s)’ abusive behavior
+   - » Let them know that they are not responsible for protecting the perpetrator(s) and the community from discrimination because of the perpetrator(s)’ abusive behavior
 
-- » Share that pride and solidarity in their community does not mean putting up with abusive behavior
+   - » Share that pride and solidarity in their community does not mean putting up with abusive behavior
 
 - E) Do not try to reassure them through minimizing what they’ve experienced; don’t say things like “That happened so long ago, I’m sure you’re fine”
 

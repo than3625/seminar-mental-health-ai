@@ -1,7 +1,25 @@
-source_id,file_name,status,page_count,char_count,contains_foreign_contacts,output_file
-who_pfa,who_psychological_first_aid.pdf,success,64,90978,False,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\who_psychological_first_aid.txt
-apa_stress,apa_manage_stress_tips.pdf,success,1,864,False,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\apa_manage_stress_tips.txt
-nimh_stress,nimh_im_so_stressed_out.html,success,,3960,False,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\nimh_im_so_stressed_out.txt
-apa_listening,apa_support_as_healing.pdf,success,2,3507,False,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\apa_support_as_healing.txt
-apa_crisis,apa_emotional_crisis.html,success,,5395,False,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\apa_emotional_crisis.txt
-apa_healthy_ways,apa_11_healthy_ways_to_handle_lifes_stressors.html,success,,3884,False,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\apa_11_healthy_ways_to_handle_lifes_stressors.txt
+source_id,file_name,status,page_count,char_count,contains_foreign_contacts,contains_medication,metadata_warnings,output_file
+who_pfa,who_psychological_first_aid.pdf,success,64,91020,False,True,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\who_psychological_first_aid.md
+apa_crisis,apa_emotional_crisis.html,success,,4654,True,True,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\apa_emotional_crisis.md
+apa_listening,apa_support_as_healing.pdf,success,2,3519,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\apa_support_as_healing.md
+apa_stress,apa_manage_stress_tips.pdf,success,1,864,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\apa_manage_stress_tips.md
+apa_healthy_ways,apa_11_healthy_ways_to_handle_lifes_stressors.html,success,,3922,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\apa_11_healthy_ways_to_handle_lifes_stressors.md
+nimh_stress,nimh_im_so_stressed_out.html,success,,4527,True,True,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\nimh_im_so_stressed_out.md
+cci_sleep_hygiene,sleep-sleep-hygiene-cci.pdf,success,1,5658,False,True,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\sleep-sleep-hygiene-cci.md
+cci_sleep_facts,sleep-fact-about-sleep-cci.pdf,success,1,5117,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\sleep-fact-about-sleep-cci.md
+cci_breathing,anxiety-breathing-retraining-cci.pdf,success,1,3808,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\anxiety-breathing-retraining-cci.md
+cci_thinking_feeling,depression-thinking-and-feeling-cci.pdf,success,1,5601,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\depression-thinking-and-feeling-cci.md
+cci_analysing_thinking,depression-analysing-your-thinking-cci.pdf,success,1,6522,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\depression-analysing-your-thinking-cci.md
+cci_changing_thinking,depression-changing-your-thinking.pdf,success,1,5379,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\depression-changing-your-thinking.md
+cci_thinking_styles,depression-unhelpful-thinking-styles-cci.pdf,success,1,3868,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\depression-unhelpful-thinking-styles-cci.md
+cci_thought_diary3,depression-thought-diary-cci.pdf,success,2,3198,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\depression-thought-diary-cci.md
+nhsinform_insomnia,insomnia-nhs.html,success,,5381,False,True,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\insomnia-nhs.md
+nhs_sleep_better,how-to-fall-asleep-faster-and-sleep-better-nhs.html,success,,4563,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\how-to-fall-asleep-faster-and-sleep-better-nhs.md
+cleveland_pmr,progressive-muscle-relaxation-clevelandclinic.html,success,,10506,False,True,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\progressive-muscle-relaxation-clevelandclinic.md
+nhsinform_controlled_breathing,controlled-breathing-exercise-nhs.html,success,,1557,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\controlled-breathing-exercise-nhs.md
+nhsinform_belly_breathing,belly-breathing-exercise-nhs.html,success,,961,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\belly-breathing-exercise-nhs.md
+nhs_breathing_stress,nhs_breathing_exercises_for_stress.html,success,,1088,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\nhs_breathing_exercises_for_stress.md
+cleveland_478,cleveland-4-7-8-breathing.html,success,,9004,False,True,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\cleveland-4-7-8-breathing.md
+apa_cbt,what-is-cognitive-behavioral-therapy-apa.html,success,,2888,False,True,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\what-is-cognitive-behavioral-therapy-apa.md
+who_stress_qa,stress-who.html,success,,4219,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\stress-who.md
+nimh_caring,caring-for-your-mental-health-nimh.html,success,,3838,False,False,,C:\Users\PC\OneDrive\Máy tính\seminar-mental-health-ai\rag_pipeline\processed_documents\caring-for-your-mental-health-nimh.md

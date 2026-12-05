@@ -2,204 +2,217 @@ package com.seminar.mentalhealth.service;
 
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.DocumentSplitter;
-import dev.langchain4j.data.document.loader.FileSystemDocumentLoader;
+import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.document.splitter.DocumentSplitters;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingStore;
-import dev.langchain4j.store.embedding.EmbeddingStoreIngestor;
+import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVRecord;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardOpenOption;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
+
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class DocumentIngestionService {
+
+    // Dòng tiêu đề Markdown: 1-6 dấu '#', khoảng trắng, rồi nội dung tiêu đề.
+    // group(1) = chuỗi '#' (dùng để biết cấp), group(2) = chữ tiêu đề.
+    static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s+(.+?)\\s*$");
+
+    // Kích thước chunk tối đa và phần chồng lấp, tính theo KÝ TỰ (không phải token).
+    static final int MAX_CHARS = 1200;
+    static final int OVERLAP_CHARS = 150;
+
     final EmbeddingModel embeddingModel;
     final EmbeddingStore<TextSegment> embeddingStore;
 
     @Value("${rag.pipeline.path:../rag_pipeline}")
-    private String ragPipelinePath;
+    String ragPipelinePath;
 
-    public void ingestProcessedDocuments() {
-        System.out.println("Bắt đầu nạp tài liệu từ thư mục processed_documents...");
+    // Một mục của tài liệu
+    private record Section(String heading, String body) {}
 
-        Path basePipelineDir = Paths.get(ragPipelinePath).toAbsolutePath().normalize();
-        File processedDir = basePipelineDir.resolve("processed_documents").toFile();
-        File metadataCsv = basePipelineDir.resolve("raw_documents").resolve("metadata.csv").toFile();
-
-        // 1. Đọc toàn bộ cấu hình từ metadata.csv vào bộ nhớ
-        Map<String, Map<String, String>> metadataMap = loadCsvMetadata(metadataCsv);
-
-        DocumentSplitter documentSplitter = DocumentSplitters.recursive(500, 50);
-        EmbeddingStoreIngestor ingestor = EmbeddingStoreIngestor.builder()
-                .documentSplitter(documentSplitter)
-                .embeddingModel(embeddingModel)
-                .embeddingStore(embeddingStore)
-                .build();
-
-        // 2. Quét các file .txt trong processed_documents
-        if (processedDir.exists() && processedDir.listFiles() != null) {
-            for (File file : processedDir.listFiles()) {
-                if (file.isFile() && file.getName().endsWith(".txt")) {
-
-                    // Nạp nội dung file
-                    Document document = FileSystemDocumentLoader.loadDocument(file.toPath());
-
-                    // 3. Tìm metadata tương ứng với tên file và gán vào document
-                    Map<String, String> fileMetadata = metadataMap.get(file.getName());
-                    if (fileMetadata != null) {
-                        fileMetadata.forEach((key, value) -> document.metadata().put(key, value));
-                    } else {
-                        System.out.println("Cảnh báo: Không tìm thấy dòng metadata cho file " + file.getName());
-                    }
-
-                    // 4. Nhúng và lưu vào PostgreSQL
-                    ingestor.ingest(document);
-                    System.out.println("Đã nạp và dán nhãn thành công file: " + file.getName());
-                }
-            }
-        }
-        System.out.println("Hoàn tất nạp dữ liệu từ pipeline!");
+    // Đổi tên file gốc (.pdf/.html) sang tên file đã làm sạch (.md) do clean_data.py tạo ra.
+    private static String processedName(String rawFileName) {
+        int dot = rawFileName.lastIndexOf('.');
+        return (dot > 0 ? rawFileName.substring(0, dot) : rawFileName) + ".md";
     }
 
-    private Map<String, Map<String, String>> loadCsvMetadata(File csvFile) {
-        Map<String, Map<String, String>> map = new HashMap<>();
+    /**
+     * Điểm vào chính: nạp tất cả tài liệu được liệt kê trong metadata.csv.
+     * Chạy lại nhiều lần an toàn, vì vector cũ của mỗi source_id bị xóa trước khi nạp lại.
+     */
+    public void ingestProcessedDocuments() throws IOException {
+        Path base = Paths.get(ragPipelinePath).toAbsolutePath().normalize();
+        Path processedDir = base.resolve("processed_documents");
 
-        if (!csvFile.exists()) {
-            System.err.println("Cảnh báo: Không tìm thấy file metadata.csv tại " + csvFile.getAbsolutePath());
-            return map;
-        }
+        // Đọc toàn bộ metadata.csv thành danh sách các dòng (mỗi dòng là Map cột -> giá trị).
+        List<Map<String, String>> rows =
+                loadMetadata(base.resolve("raw_documents").resolve("metadata.csv"));
 
-        try (BufferedReader br = new BufferedReader(new FileReader(csvFile))) {
-            String headerLine = br.readLine();
-            if (headerLine == null) return map;
-
-            String[] headers = headerLine.split(",");
-
-            String line;
-            while ((line = br.readLine()) != null) {
-                String[] values = line.split(",", -1);
-                Map<String, String> rowMeta = new HashMap<>();
-                String originalFileName = "";
-
-                for (int i = 0; i < headers.length; i++) {
-                    if (i < values.length) {
-                        String key = headers[i].trim();
-                        String value = values[i].trim();
-                        rowMeta.put(key, value);
-
-                        if (key.equals("file_name")) {
-                            originalFileName = value;
-                        }
-                    }
-                }
-
-                if (!originalFileName.isEmpty() && originalFileName.contains(".")) {
-                    String processedFileName = originalFileName.substring(0, originalFileName.lastIndexOf('.')) + ".txt";
-                    map.put(processedFileName, rowMeta);
-                }
+        int ok = 0;
+        for (Map<String, String> row : rows) {
+            String fileName = row.getOrDefault("file_name", "");
+            if (fileName.isBlank()) {
+                // Dòng ghi trước (chưa tải file) thì bỏ qua, không báo lỗi.
+                log.warn("Bỏ qua dòng metadata thiếu file_name: {}", row.get("source_id"));
+                continue;
             }
-        } catch (IOException e) {
-            System.err.println("Lỗi khi đọc file metadata.csv: " + e.getMessage());
+            // Kểm tra sự tồn tại của file .md tương ứng trong thư mục processed_documents
+            Path processed = processedDir.resolve(processedName(fileName));
+            if (!Files.exists(processed)) {
+                log.warn("Chưa có file đã xử lý cho {}: {}", row.get("source_id"), processed);
+                continue;
+            }
+            ingestFile(processed, row);
+            ok++;
         }
-        return map;
+        log.info("Hoàn tất nạp {}/{} tài liệu.", ok, rows.size());
     }
 
-    public void ingestUploadedDocument(MultipartFile file, String title, String publisher, String url,
-                                       String language, String docType, String topic,
-                                       String recLevel, String accessedAt) throws Exception {
+    // Nạp một tài liệu: chunk, xóa vector cũ, embed rồi lưu.
+    private void ingestFile(Path processedFile, Map<String, String> meta) throws IOException {
+        String sourceId = meta.get("source_id");
+        String text = Files.readString(processedFile, StandardCharsets.UTF_8);
 
-        System.out.println("Đang xử lý file upload từ Admin: " + file.getOriginalFilename());
-        String originalFileName = file.getOriginalFilename();
-
-        Path basePipelineDir = Paths.get(ragPipelinePath).toAbsolutePath().normalize();
-
-        // 1. Lưu file thô vào thư mục raw_documents
-        Path rawFilePath = basePipelineDir.resolve("raw_documents").resolve(originalFileName);
-        file.transferTo(rawFilePath.toFile());
-
-        // 2. Ghi thêm dữ liệu vào metadata.csv
-        Path metadataCsvPath = basePipelineDir.resolve("raw_documents").resolve("metadata.csv");
-        String sourceId = UUID.randomUUID().toString().substring(0, 8);
-
-        String newCsvLine = String.format("%n%s,%s,%s,%s,%s,%s,%s,%s,%s,%s",
-                sourceId, originalFileName, title, publisher, url, language, docType, topic, recLevel, accessedAt);
-        Files.write(metadataCsvPath, newCsvLine.getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
-
-        // 3. Tự động kích hoạt script clean_data.py
-        System.out.println("Đang gọi script Python làm sạch dữ liệu...");
-
-        // Kiểm tra đường dẫn python trên Windows (.venv/Scripts/python.exe) hoặc Linux/Mac (.venv/bin/python)
-        Path pythonExePath = basePipelineDir.resolve(".venv").resolve("Scripts").resolve("python.exe");
-        if (!Files.exists(pythonExePath)) {
-            pythonExePath = basePipelineDir.resolve(".venv").resolve("bin").resolve("python");
-        }
-        String pythonExe = Files.exists(pythonExePath) ? pythonExePath.toString() : "python";
-
-        String scriptPath = basePipelineDir.resolve("scripts").resolve("clean_data.py").toString();
-        if (!Files.exists(Paths.get(scriptPath))) {
-            // Dự phòng trường hợp clean_data.py nằm ngay thư mục gốc rag_pipeline/
-            scriptPath = basePipelineDir.resolve("clean_data.py").toString();
+        // Cắt văn bản thành danh sách các TextSegment kèm đầy đủ metadata
+        List<TextSegment> segments = buildSegments(text, meta);
+        if (segments.isEmpty()) {
+            log.warn("Không tạo được chunk nào cho {}", sourceId);
+            return;
         }
 
-        ProcessBuilder pb = new ProcessBuilder(pythonExe, scriptPath);
-        pb.directory(basePipelineDir.toFile());
-        Process process = pb.start();
-        int exitCode = process.waitFor();
+        // Xóa chunk cũ của tài liệu này để chạy lại không bị nhân đôi.
+        removeExisting(sourceId);
 
-        if (exitCode != 0) {
-            throw new RuntimeException("Lỗi khi chạy script Python clean_data.py! Mã lỗi: " + exitCode);
+        // Embed toàn bộ chunk một lượt, rồi lưu cặp (vector, chunk).
+        embeddingStore.addAll(embeddingModel.embedAll(segments).content(), segments);
+        log.info("Đã nạp {} chunk cho {}", segments.size(), sourceId);
+    }
+
+    // Xóa toàn bộ các vector đã tồn tại trong EmbeddingStore thuộc về sourceId đang xử lý
+    private void removeExisting(String sourceId) {
+        try {
+            embeddingStore.removeAll(MetadataFilterBuilder.metadataKey("source_id").isEqualTo(sourceId));
+        } catch (UnsupportedOperationException e) {
+            log.warn("EmbeddingStore không hỗ trợ xóa theo filter; có thể bị trùng vector cho {}", sourceId);
         }
+    }
 
-        // 4. Đọc file .txt đã làm sạch từ processed_documents và nạp vào Vector DB
-        String processedFileName = originalFileName.substring(0, originalFileName.lastIndexOf('.')) + ".txt";
-        Path processedFilePath = basePipelineDir.resolve("processed_documents").resolve(processedFileName);
+    /**
+     * Chiến lược phân mảnh lai (Hybrid Chunking):
+     * Bước 1: Tách tài liệu theo cấu trúc đề mục Markdown (splitIntoSections).
+     * Bước 2: Dùng Recursive Splitter chia nhỏ các section dài quá MAX_CHARS (1200 ký tự).
+     * Bước 3: Chèn tiền tố ngữ cảnh "[Tiêu đề tài liệu > Mục con]" và mã định danh chunk_id vào từng đoạn.
+     */
+    private List<TextSegment> buildSegments(String text, Map<String, String> meta) {
+        DocumentSplitter splitter = DocumentSplitters.recursive(MAX_CHARS, OVERLAP_CHARS);
+        String sourceId = meta.get("source_id");
+        String title = meta.getOrDefault("title", "");
 
-        if (!Files.exists(processedFilePath)) {
-            throw new RuntimeException("Không tìm thấy file đã xử lý: " + processedFileName);
+        List<TextSegment> out = new ArrayList<>();
+        int counter = 0;  // đánh số chunk liên tục trong cùng tài liệu
+
+        for (Section section : splitIntoSections(text)) {
+            if (section.body().isBlank()) continue;  // mục chỉ có tiêu đề, không có nội dung
+
+            // Sao chép toàn bộ siêu dữ liệu từ metadata.csv và bổ sung tên mục (section)
+            Metadata md = new Metadata();
+            meta.forEach((k, v) -> md.put(k, v == null ? "" : v));
+            md.put("section", section.heading());
+
+            // Tạo nhãn ngữ cảnh đầu đoạn (Contextual Header) giúp LLM hiểu đoạn văn thuộc phần nào trong tài liệu
+            String prefix = "[" + title
+                    + (section.heading().isEmpty() ? "" : " > " + section.heading()) + "]\n";
+
+            // Cắt mục thành các chunk <= MAX_CHARS (thử theo đoạn, câu, rồi từ).
+            // Mục ngắn hơn ngưỡng thì giữ nguyên thành một chunk.
+            for (TextSegment part : splitter.split(Document.from(section.body(), md))) {
+                Metadata m = part.metadata().copy();
+                m.put("chunk_id", sourceId + "_" + String.format("%03d", counter++));
+                out.add(TextSegment.from(prefix + part.text(), m));
+            }
         }
+        return out;
+    }
 
-        Document document = FileSystemDocumentLoader.loadDocument(processedFilePath);
+    /**
+     * Phân tích cấu trúc cây tiêu đề Markdown (# đến ######).
+     * Duy trì mảng path[6] để ghép chuỗi đường dẫn phân cấp (vd: "Chương 1 > Kỹ thuật thở > Các bước thực hiện"),
+     * đảm bảo các đoạn văn bản không bị tách rời khỏi ngữ cảnh đề mục cha.
+     */
+    private List<Section> splitIntoSections(String text) {
+        List<Section> sections = new ArrayList<>();
+        String[] path = new String[6];
+        String heading = "";
+        StringBuilder buf = new StringBuilder();
 
-        // Gắn đầy đủ metadata cho các chunk
-        document.metadata().put("source_id", sourceId);
-        document.metadata().put("file_name", originalFileName);
-        document.metadata().put("title", title);
-        document.metadata().put("publisher", publisher);
-        document.metadata().put("url", url);
-        document.metadata().put("language", language);
-        document.metadata().put("doc_type", docType);
-        document.metadata().put("topic", topic);
-        document.metadata().put("recommendation_level", recLevel);
-        document.metadata().put("accessed_at", accessedAt);
+        for (String line : text.split("\n", -1)) {
+            Matcher m = HEADING.matcher(line);
+            if (m.matches()) {
+                // Lưu lại nội dung của section trước đó khi gặp một tiêu đề mới
+                sections.add(new Section(heading, buf.toString().trim()));
+                buf.setLength(0);
 
-        // Tiến hành cắt và nhúng
-        DocumentSplitter documentSplitter = DocumentSplitters.recursive(500, 50);
-        EmbeddingStoreIngestor ingestor = EmbeddingStoreIngestor.builder()
-                .documentSplitter(documentSplitter)
-                .embeddingModel(embeddingModel)
-                .embeddingStore(embeddingStore)
+                // Cập nhật cấp độ tiêu đề hiện tại và xóa các tiêu đề cấp con cũ bên dưới nó
+                int level = m.group(1).length();
+                path[level - 1] = m.group(2).trim();
+                for (int i = level; i < path.length; i++) path[i] = null;
+
+                // Ghép các cấp còn lại thành chuỗi "Cấp 1 > Cấp 2 > ...".
+                heading = Arrays.stream(path).filter(Objects::nonNull)
+                        .collect(Collectors.joining(" > "));
+            } else {
+                buf.append(line).append('\n');
+            }
+        }
+        sections.add(new Section(heading, buf.toString().trim()));
+        return sections;
+    }
+
+    /**
+     * Đọc metadata.csv (UTF-8) bằng Commons CSV, nên tiêu đề có dấu phẩy hoặc
+     * dấu ngoặc kép vẫn đúng cột. Trả về mỗi dòng là một Map tên cột -> giá trị.
+     */
+    private List<Map<String, String>> loadMetadata(Path csv) throws IOException {
+        List<Map<String, String>> rows = new ArrayList<>();
+        if (!Files.exists(csv)) {
+            log.warn("Không tìm thấy metadata.csv: {}", csv);
+            return rows;
+        }
+        CSVFormat format = CSVFormat.DEFAULT.builder()
+                .setHeader()                 // lấy dòng đầu làm tên cột
+                .setSkipHeaderRecord(true)   // không coi dòng đầu là dữ liệu
+                .setTrim(true)               // bỏ khoảng trắng thừa
+                .setIgnoreEmptyLines(true)   // bỏ dòng trống
                 .build();
-
-        ingestor.ingest(document);
-        System.out.println("Nạp thành công file vào Vector DB: " + processedFileName);
+        try (BufferedReader reader = Files.newBufferedReader(csv, StandardCharsets.UTF_8);
+             CSVParser parser = format.parse(reader)) {
+            for (CSVRecord rec : parser) {
+                rows.add(new LinkedHashMap<>(rec.toMap()));
+            }
+        }
+        return rows;
     }
 }
