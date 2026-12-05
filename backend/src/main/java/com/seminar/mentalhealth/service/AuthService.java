@@ -53,6 +53,7 @@ public class AuthService {
                 .fullName(request.getFullName())
                 .gender(request.getGender())
                 .role(User.Role.ROLE_USER)
+                .active(true)
                 .dateOfBirth(request.getDateOfBirth())
                 .build();
         return userRepository.save(user);
