@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 
 import java.time.Duration;
 
@@ -55,7 +56,8 @@ public class AiConfig {
                 .build();
 
     }
-    @Bean
+    @Primary
+    @Bean(name = "documentEmbeddingStore")
     public EmbeddingStore<TextSegment> embeddingStore() {
         return PgVectorEmbeddingStore.builder()
                 .host("localhost")
@@ -64,6 +66,20 @@ public class AiConfig {
                 .user("postgres")
                 .password("123")
                 .table("mental_health_documents")
+                .dimension(1024)
+                .createTable(true)
+                .dropTableFirst(false)
+                .build();
+    }
+    @Bean(name = "journalEmbeddingStore")
+    public EmbeddingStore<TextSegment> journalEmbeddingStore() {
+        return PgVectorEmbeddingStore.builder()
+                .host("localhost")
+                .port(5433)
+                .database("mentalhealth")
+                .user("postgres")
+                .password("123")
+                .table("user_journal_embeddings")
                 .dimension(1024)
                 .createTable(true)
                 .dropTableFirst(false)

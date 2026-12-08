@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
@@ -31,5 +32,10 @@ public interface MoodRecordRepository extends JpaRepository<MoodRecord, Long> {
     List<UserContextDto> findRecentMoodWithJournal(
             @Param("userId") Long userId,
             Pageable pageable
+    );
+    //Lấy toàn bộ record trong N ngày gần nhất, sắp xếp từ mới đến cũ
+    List<MoodRecord> findByUser_UserIdAndRecordedAtAfterOrderByRecordedAtDesc(
+            Long userId,
+            LocalDateTime since
     );
 }

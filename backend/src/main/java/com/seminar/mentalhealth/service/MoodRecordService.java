@@ -6,12 +6,14 @@ import com.seminar.mentalhealth.entity.MoodRecord;
 import com.seminar.mentalhealth.entity.User;
 import com.seminar.mentalhealth.exception.AppException;
 import com.seminar.mentalhealth.exception.ErrorCode;
+import com.seminar.mentalhealth.repository.JournalRepository;
 import com.seminar.mentalhealth.repository.MoodRecordRepository;
 import com.seminar.mentalhealth.repository.UserRepository;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,6 +24,8 @@ import java.util.List;
 public class MoodRecordService {
     MoodRecordRepository moodRecordRepository;
     UserRepository userRepository;
+    JournalRepository journalRepository;
+    JournalEmbeddingService journalEmbeddingService;
 
     public MoodRecord createMoodRecord(MoodRecordCreateRequest request){
         User user = userRepository.findById(request.getUserId())
@@ -46,11 +50,18 @@ public class MoodRecordService {
         return moodRecordRepository.findByUser_UserIdOrderByRecordedAtDesc(userId);
     }
 
+    @Transactional
     public MoodRecord updateMoodRecord(Long recordId, MoodRecordUpdateRequest request){
         MoodRecord record = getMoodRecordById(recordId);
         record.setMoodLabel(request.getMoodLabel());
         record.setScore(request.getScore());
         record.setUpdatedAt(LocalDateTime.now());
-        return moodRecordRepository.save(record);
+
+        MoodRecord updatedRecord = moodRecordRepository.save(record);
+
+        //Nếu record có kèm nhật ký thì cập nhật lại vector để đồng bộ cảm xúc mới
+        journalRepository.findByMoodRecord_RecordId(recordId)
+                .ifPresent(journalEmbeddingService::upsertJournalEmbedding);
+        return updatedRecord;
     }
 }

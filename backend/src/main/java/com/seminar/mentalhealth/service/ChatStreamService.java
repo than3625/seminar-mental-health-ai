@@ -70,7 +70,7 @@ public class ChatStreamService {
 
         // 2. Lấy userId từ session và gọi hàm của Người 1 để lấy bối cảnh Mood & Journal
         Long userId = session.getUser().getUserId();
-        String userHistoryContext = userContextService.buildRecentUserContext(userId);
+        String userHistoryContext = userContextService.buildRecentUserContext(sessionId, userId, userPrompt);
         log.info("Đã lấy bối cảnh tâm trạng & nhật ký cho userId {}: {} ký tự", userId, userHistoryContext.length());
 
         // 3. Nhúng câu hỏi và tìm kiếm tài liệu RAG

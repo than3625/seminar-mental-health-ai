@@ -13,6 +13,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -24,7 +25,9 @@ import java.util.List;
 public class JournalService {
     JournalRepository journalRepository;
     MoodRecordRepository moodRecordRepository;
+    JournalEmbeddingService journalEmbeddingService;
 
+    @Transactional
     public Journal createJournal (JournalCreateRequest request){
         MoodRecord moodRecord = moodRecordRepository.findById(request.getRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MOOD_RECORD_NOT_FOUND));
@@ -44,7 +47,11 @@ public class JournalService {
                 .updatedAt(LocalDateTime.now())
                 .build();
 
-        return journalRepository.save(journal);
+        Journal savedJournal = journalRepository.save(journal);
+
+        journalEmbeddingService.upsertJournalEmbedding(savedJournal);
+
+        return savedJournal;
     }
 
     public Journal getJournalById(Long journalId){
@@ -56,6 +63,7 @@ public class JournalService {
         return journalRepository.findByMoodRecord_User_UserIdOrderByCreatedAtDesc(userId);
     }
 
+    @Transactional
     public Journal updateJournal(Long journalId, JournalUpdateRequest request){
         Journal journal = getJournalById(journalId);
 
@@ -63,10 +71,17 @@ public class JournalService {
         journal.setContent(request.getContent());
         journal.setUpdatedAt(LocalDateTime.now());
 
-        return journalRepository.save(journal);
+        Journal updatedJournal = journalRepository.save(journal);
+
+        journalEmbeddingService.upsertJournalEmbedding(updatedJournal);
+
+        return updatedJournal;
     }
 
+    @Transactional
     public void deleteJournal(Long journalId){
+        Journal journal = getJournalById(journalId);
         journalRepository.deleteById(journalId);
+        journalEmbeddingService.removeJournalEmbedding(journalId);
     }
 }
