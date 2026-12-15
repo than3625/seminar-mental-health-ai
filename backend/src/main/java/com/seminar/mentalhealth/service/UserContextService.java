@@ -5,6 +5,7 @@ import com.seminar.mentalhealth.repository.MoodRecordRepository;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.EmbeddingMatch;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.stereotype.Service;
@@ -12,11 +13,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -29,20 +26,39 @@ public class UserContextService {
 
     static final int CONTEXT_DAYS = 7;
     static final int TOP_K_JOURNAL_CHUNKS = 3;
-    static final double MIN_JOURNAL_SIMILARITY = 0.55;
+    static final double MIN_JOURNAL_SIMILARITY = 0.5;
     static final long CACHE_TTL_MILLIS = 30 * 60 * 1000L; // Cache 30 phút cho mỗi phiên chat
     static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    static final Set<String> NEGATIVE_MOODS = Set.of("anxious", "sad", "angry");
 
     // Cache phần phân tích xu hướng Mood theo sessionId để không query SQL lặp lại trong cùng phiên chat
-    record CachedMoodAnalysis(Long userId, String summary, long cachedAtMillis) {}
+    record CachedMoodAnalysis(
+            Long userId,
+            String summary,
+            int highestRecentNegativeScore,
+            boolean hasNegativeTrend,
+            long cachedAtMillis) {}
     Map<Long, CachedMoodAnalysis> sessionMoodCache = new ConcurrentHashMap<>();
 
-
+    @Builder
+    public record UserContextResult(
+            String moodTrendContext,
+            String journalContext,
+            String fullFormattedContext,
+            double maxJournalScore,
+            int highestRecentNegativeMoodScore,
+            boolean hasNegativeMoodTrend
+    ) {}
+    public String buildRecentUserContext(Long userId){
+        return buildRecentUserContext(null, userId, null);
+    }
     public String buildRecentUserContext(Long sessionId, Long userId, String currentUserPrompt) {
-        // Lấy phần phân tích Mood 7 ngày
-        String moodTrendContext = getOrBuildMoodTrend(sessionId, userId);
+        return buildStructuredUserContext(sessionId, userId, currentUserPrompt).fullFormattedContext();
+    }
+    public UserContextResult buildStructuredUserContext(Long sessionId, Long userId, String currentUserPrompt){
+        CachedMoodAnalysis moodAnalysis = getOrBuildMoodAnalysis(sessionId, userId);
+        String moodTrendContext = moodAnalysis.summary();
 
-        // Tìm các đoạn nhật ký liên quan nhất với câu hỏi hiện tại
         List<EmbeddingMatch<TextSegment>> relevantJournals = journalEmbeddingService.searchRelevantJournals(
                 userId,
                 currentUserPrompt,
@@ -51,23 +67,40 @@ public class UserContextService {
                 MIN_JOURNAL_SIMILARITY
         );
 
-        if (moodTrendContext.isEmpty() && relevantJournals.isEmpty()) {
-            return String.format("Người dùng chưa có dữ liệu tâm trạng và nhật ký nào trong %d ngày qua.", CONTEXT_DAYS);
+        double maxJournalScore = relevantJournals.stream()
+                .mapToDouble(EmbeddingMatch::score)
+                .max()
+                .orElse(0.0);
+
+        StringBuilder journalSb = new StringBuilder();
+        if (!relevantJournals.isEmpty()) {
+            journalSb.append(String.format("Trích đoạn nhật ký cá nhân liên quan (trong %d ngày qua):\n", CONTEXT_DAYS));
+            for (EmbeddingMatch<TextSegment> match : relevantJournals) {
+                journalSb.append("- ").append(match.embedded().text()).append("\n");
+            }
         }
+        String journalContext = journalSb.toString().trim();
 
         StringBuilder fullContext = new StringBuilder();
         if (!moodTrendContext.isEmpty()) {
             fullContext.append(moodTrendContext).append("\n");
         }
-
-        if (!relevantJournals.isEmpty()) {
-            fullContext.append(String.format("\n2. Trích đoạn nhật ký cá nhân liên quan (trong %d ngày qua):\n", CONTEXT_DAYS));
-            for (EmbeddingMatch<TextSegment> match : relevantJournals) {
-                fullContext.append("- ").append(match.embedded().text()).append("\n");
-            }
+        if (!journalContext.isEmpty()) {
+            fullContext.append("\n2. ").append(journalContext).append("\n");
         }
 
-        return fullContext.toString().trim();
+        String formatted = fullContext.isEmpty()
+                ? String.format("Người dùng chưa có dữ liệu tâm trạng và nhật ký nào trong %d ngày qua.", CONTEXT_DAYS)
+                : fullContext.toString().trim();
+
+        return UserContextResult.builder()
+                .moodTrendContext(moodTrendContext)
+                .journalContext(journalContext)
+                .fullFormattedContext(formatted)
+                .maxJournalScore(maxJournalScore)
+                .highestRecentNegativeMoodScore(moodAnalysis.highestRecentNegativeScore())
+                .hasNegativeMoodTrend(moodAnalysis.hasNegativeTrend())
+                .build();
     }
 
     /**
@@ -80,31 +113,31 @@ public class UserContextService {
         }
     }
 
-    private String getOrBuildMoodTrend(Long sessionId, Long userId) {
+    private CachedMoodAnalysis getOrBuildMoodAnalysis(Long sessionId, Long userId) {
         long now = System.currentTimeMillis();
 
         if (sessionId != null) {
             CachedMoodAnalysis cached = sessionMoodCache.get(sessionId);
             if (cached != null && cached.userId().equals(userId) && (now - cached.cachedAtMillis()) < CACHE_TTL_MILLIS) {
-                return cached.summary();
+                return cached;
             }
         }
 
-        String freshAnalysis = analyzeMoodRecordsInDays(userId, CONTEXT_DAYS);
+        CachedMoodAnalysis fresh = analyzeMoodRecordsInDays(userId, CONTEXT_DAYS, now);
 
         if (sessionId != null) {
-            sessionMoodCache.put(sessionId, new CachedMoodAnalysis(userId, freshAnalysis, now));
+            sessionMoodCache.put(sessionId, fresh);
         }
 
-        return freshAnalysis;
+        return fresh;
     }
 
-    private String analyzeMoodRecordsInDays(Long userId, int days) {
+    private CachedMoodAnalysis analyzeMoodRecordsInDays(Long userId, int days, long nowMillis) {
         LocalDateTime since = LocalDateTime.now().minusDays(days);
         List<MoodRecord> records = moodRecordRepository.findByUser_UserIdAndRecordedAtAfterOrderByRecordedAtDesc(userId, since);
 
         if (records.isEmpty()) {
-            return "";
+            return new CachedMoodAnalysis(userId, "", 0, false, nowMillis);
         }
 
         StringBuilder sb = new StringBuilder();
@@ -159,6 +192,17 @@ public class UserContextService {
 
         sb.append(String.format("=> Phân tích xu hướng %d ngày: %s.", days, labelStats));
 
-        return sb.toString();
+        // Tính tín hiệu nguy cơ cho SafetyTriageService
+        int highestNegativeScore = records.stream()
+                .filter(r -> r.getMoodLabel() != null && NEGATIVE_MOODS.contains(r.getMoodLabel().trim().toLowerCase()))
+                .mapToInt(MoodRecord::getScore)
+                .max()
+                .orElse(0);
+        long negativeCount = records.stream()
+                .filter(r -> r.getMoodLabel() != null && NEGATIVE_MOODS.contains(r.getMoodLabel().trim().toLowerCase()))
+                .count();
+        boolean hasNegativeTrend = negativeCount >= 2 && ((double) negativeCount / records.size() >= 0.5);
+
+        return new CachedMoodAnalysis(userId, sb.toString(), highestNegativeScore, hasNegativeTrend, nowMillis);
     }
 }
