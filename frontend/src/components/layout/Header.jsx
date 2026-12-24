@@ -18,12 +18,6 @@ const Header = () => {
                 </h1>
             </Link>
 
-            <nav className="hidden md:flex items-center space-x-8">
-                <Link to="/features" className="text-text-primary hover:text-primary font-medium transition">Features</Link>
-                <Link to="/about" className="text-text-primary hover:text-primary font-medium transition">Our Story</Link>
-                <Link to="/contact" className="text-text-primary hover:text-primary font-medium transition">Contact</Link>
-            </nav>
-
             <div className="flex items-center space-x-4">
                 <Button to="/login" variant="ghost">
                     Đăng nhập

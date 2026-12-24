@@ -3,6 +3,7 @@ import { Toaster } from 'react-hot-toast';
 // Import các pages vào đây:
 import Login from './pages/public/Login';
 import Register from './pages/public/Register';
+import HomePage from "./pages/public/HomePage.jsx";
 import AdminLayout from './components/layout/AdminLayout';
 import PublicLayout from './components/layout/PublicLayout';
 import UserLayout from './components/layout/UserLayout';
@@ -40,6 +41,7 @@ function App() {
             {/* Nơi chứa cấu hình điều hướng */}
             <Routes>
                 <Route path="/" element={<PublicLayout />}>
+                    <Route index element={<HomePage />} />
                     <Route path="/login" element={<Login />} />
                     <Route path="/register" element={<Register />} />
                 </Route>
