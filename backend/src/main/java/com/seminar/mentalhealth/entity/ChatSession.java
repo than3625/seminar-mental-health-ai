@@ -40,4 +40,8 @@ public class ChatSession {
     @Column(name = "is_deleted", nullable = false)
     boolean isDeleted = false;
 
+    @Builder.Default
+    @Column(name = "title", length = 100, nullable = false)
+    String title = "Cuộc trò chuyện mới";
+
 }

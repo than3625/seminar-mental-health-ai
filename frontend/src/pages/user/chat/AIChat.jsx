@@ -1,9 +1,26 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { FiPlus, FiSend, FiMessageSquare, FiTrash2, FiSquare } from 'react-icons/fi';
+import { FiPlus, FiSend, FiMessageSquare, FiTrash2, FiSquare, FiMoreVertical, FiEdit2 } from 'react-icons/fi';
 import { LuSparkles } from 'react-icons/lu';
 import toast from 'react-hot-toast';
 import { chatService } from '../../../services/chatService.js';
 
+const DEFAULT_SESSION_TITLE = 'Cuộc trò chuyện mới';
+const MAX_AUTO_TITLE_LENGTH = 40;
+
+const buildAutoTitle = (rawMessage) => {
+    const cleaned = (rawMessage || '').trim().replace(/\s+/g, ' ');
+    if (!cleaned) return DEFAULT_SESSION_TITLE;
+    if (cleaned.length <= MAX_AUTO_TITLE_LENGTH) return cleaned;
+
+    let cut = cleaned.slice(0, MAX_AUTO_TITLE_LENGTH);
+    if (cleaned[MAX_AUTO_TITLE_LENGTH] !== ' ') {
+        const lastSpace = cut.lastIndexOf(' ');
+        if (lastSpace > MAX_AUTO_TITLE_LENGTH / 2) {
+            cut = cut.slice(0, lastSpace);
+        }
+    }
+    return cut.trim() + '...';
+};
 const getAuthUser = () => {
     try {
         const raw = localStorage.getItem('user') || sessionStorage.getItem('user');
@@ -36,8 +53,14 @@ export default function AIChat() {
     const [inputMessage, setInputMessage] = useState('');
     const [isStreaming, setIsStreaming] = useState(false);
 
+    const [openMenuId, setOpenMenuId] = useState(null);
+    const [editingSessionId, setEditingSessionId] = useState(null);
+    const [editingTitle, setEditingTitle] = useState('');
+
     const messagesEndRef = useRef(null);
     const abortControllerRef = useRef(null);
+    const renameInputRef = useRef(null);
+    const renameActionDoneRef = useRef(false);
 
     const user = getAuthUser();
     const userId = user?.userId || user?.id;
@@ -58,13 +81,10 @@ export default function AIChat() {
                         content: m.content
                     }));
                     const messages = backendMessages.length > 0 ? backendMessages : (cached?.messages || []);
-                    const firstUserMsg = messages.find((m) => m.sender === 'USER')?.content;
 
                     return {
                         id: s.sessionId,
-                        title: firstUserMsg
-                            ? (firstUserMsg.length > 30 ? firstUserMsg.slice(0, 30) + '...' : firstUserMsg)
-                            : (cached?.title || `Conversation #${s.sessionId}`),
+                        title: s.title || DEFAULT_SESSION_TITLE,
                         subtitle: s.updatedAt
                             ? new Date(s.updatedAt).toLocaleDateString('vi-VN')
                             : (s.startedAt ? new Date(s.startedAt).toLocaleDateString('vi-VN') : 'Recent'),
@@ -83,6 +103,25 @@ export default function AIChat() {
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [activeSession?.messages]);
+
+    // Tu dong focus và bôi đen khi mở ô đổi tên
+    useEffect(() => {
+        if (editingSessionId !== null && renameInputRef.current){
+            renameInputRef.current.focus();
+            renameInputRef.current.select();
+        }
+    }, [editingSessionId]);
+    // Đóng menu khi click ra ngoài
+    useEffect(() =>{
+        if (openMenuId === null) return;
+        const handleClickOurSide = (e) => {
+            if (!e.target.closest(`[data-session-menu="${openMenuId}"]`)){
+                setOpenMenuId(null);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOurSide);
+        return () => document.removeEventListener('mousedown', handleClickOurSide);
+    }, [openMenuId]);
 
     // Hủy stream nếu người dùng rời khỏi trang AIChat
     useEffect(() => {
@@ -114,7 +153,7 @@ export default function AIChat() {
             }
             const newSession = {
                 id: newId,
-                title: 'New conversation',
+                title: created?.title || DEFAULT_SESSION_TITLE,
                 subtitle: 'Just now',
                 messages: []
             };
@@ -141,17 +180,67 @@ export default function AIChat() {
                     content: m.content
                 }));
                 setSessions((prev) =>
-                    prev.map((s) => (s.id === sessionId ? { ...s, messages: formatted } : s))
+                    prev.map((s) => (s.id === sessionId ? { ...s, title: detail.title || s.title, ...(formatted ? { messages: formatted} : {}) } : s))
                 );
             }
         } catch (err) {
             console.error('Lỗi tải chi tiết phiên chat:', err);
         }
     };
+    //Mở, đóng menu
+    const handleToggleMenu = (e, sessionId) => {
+        e.stopPropagation();
+        if (isStreaming) return;
+        setOpenMenuId((prev) => (prev === sessionId ? null : sessionId));
+    };
+    // đổi tên title inline
+    const handleStartRename = (e, session) => {
+        e.stopPropagation();
+        if (isStreaming) return;
+        renameActionDoneRef.current = false;
+        setOpenMenuId(null);
+        setEditingSessionId(session.id);
+        setEditingTitle(session.title);
+    };
+
+    const handleCancelRename = () => {
+        renameActionDoneRef.current = true;
+        setEditingSessionId(null);
+        setEditingTitle('');
+    }
+    const handleSaveRename = async (session, rawValue) => {
+        if (renameActionDoneRef.current) return;
+        renameActionDoneRef.current = true;
+
+        const trimmed = (rawValue ?? editingTitle).trim();
+        setEditingSessionId(null);
+        setEditingTitle('');
+        if (!trimmed || trimmed === session.title) return;
+
+        try {
+            const updated = await chatService.updateSessionTitle(session.id, trimmed);
+            const finalTitle = updated?.title || trimmed;
+            setSessions((prev) =>
+                prev.map((s) => {
+                    if (s.id === session.id) {
+                        const next = { ...s, title: finalTitle };
+                        saveLocalSessionMeta(session.id, next);
+                        return next;
+                    }
+                    return s;
+                })
+            );
+            toast.success('Đã đổi tên cuộc trò chuyện');
+        } catch (err){
+            console.error('Lỗi đổi tên phiên chat:', err);
+            toast.error('Đổi tên thất bại');
+        }
+    };
 
     // 4. Xóa phiên chat
     const handleDeleteSession = async (e, sessionId) => {
         e.stopPropagation();
+        setOpenMenuId(null);
         if (isStreaming) return;
         try {
             await chatService.deleteSession(sessionId);
@@ -191,7 +280,7 @@ export default function AIChat() {
 
                 const newSession = {
                     id: targetSessionId,
-                    title: trimmed.length > 30 ? trimmed.slice(0, 30) + '...' : trimmed,
+                    title: buildAutoTitle(trimmed),
                     subtitle: 'Just now',
                     messages: [
                         { id: userMsgId, sender: 'USER', content: trimmed },
@@ -207,11 +296,11 @@ export default function AIChat() {
                     prev.map((session) => {
                         if (session.id === targetSessionId) {
                             const isFirstMsg = session.messages.length === 0;
+                            const shouldAutoTitle =
+                                isFirstMsg && (!session.title || session.title === DEFAULT_SESSION_TITLE);
                             const updated = {
                                 ...session,
-                                title: isFirstMsg
-                                    ? (trimmed.length > 30 ? trimmed.slice(0, 30) + '...' : trimmed)
-                                    : session.title,
+                                title: shouldAutoTitle ? buildAutoTitle(trimmed) : session.title,
                                 subtitle: isFirstMsg ? 'Just now' : session.subtitle,
                                 messages: [
                                     ...session.messages,
@@ -304,31 +393,93 @@ export default function AIChat() {
                         ) : (
                             sessions.map((session) => {
                                 const isActive = session.id === activeSessionId;
+                                const isEditing = editingSessionId === session.id;
+                                const isMenuOpen = openMenuId === session.id;
                                 return (
                                     <div
                                         key={session.id}
                                         onClick={() => handleSelectSession(session.id)}
                                         className={`group w-full text-left p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                                            isMenuOpen ? 'z-20' : ''
+                                        } ${    
                                             isActive
                                                 ? 'bg-surface-secondary border-border-strong shadow-sm'
                                                 : 'bg-surface border-border hover:bg-surface-hover'
                                         }`}
                                     >
                                         <div className="min-w-0 flex-1">
-                                            <div className="font-semibold text-text-primary text-[15px] truncate">
-                                                {session.title}
-                                            </div>
+                                            {isEditing ? (
+                                                <input
+                                                    ref={renameInputRef}
+                                                    type="text"
+                                                    value={editingTitle}
+                                                    maxLength={100}
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    onChange={(e) => setEditingTitle(e.target.value)}
+                                                    onBlur={(e) => handleSaveRename(session, e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            handleSaveRename(session, e.currentTarget.value);
+                                                        } else if (e.key === 'Escape') {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            handleCancelRename();
+                                                        }
+                                                    }}
+                                                    className="w-full px-2 py-1 text-[15px] font-semibold text-text-primary bg-surface border border-primary rounded-lg outline-none"
+                                                />
+                                            ) : (
+                                                <div className="font-semibold text-text-primary text-[15px] truncate">
+                                                    {session.title}
+                                                </div>
+                                            )}
                                             <div className="text-text-secondary text-xs mt-1 truncate">
                                                 {session.subtitle}
                                             </div>
                                         </div>
-                                        <button
-                                            onClick={(e) => handleDeleteSession(e, session.id)}
-                                            className="opacity-0 group-hover:opacity-100 p-1.5 text-text-muted hover:text-error rounded-lg transition-opacity"
-                                            title="Delete session"
-                                        >
-                                            <FiTrash2 className="w-4 h-4" />
-                                        </button>
+                                        {!isEditing && (
+                                            <div className="relative flex-shrink-0" data-session-menu={session.id}>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => handleToggleMenu(e, session.id)}
+                                                    disabled={isStreaming}
+                                                    className={`p-1.5 text-text-muted hover:text-text-primary hover:bg-background/70 rounded-lg transition-opacity cursor-pointer disabled:cursor-not-allowed ${
+                                                        isMenuOpen || isActive
+                                                            ? 'opacity-100'
+                                                            : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
+                                                    } ${isMenuOpen ? 'bg-background/70' : ''}`}
+                                                    title="Options"
+                                                >
+                                                    <FiMoreVertical className="w-4 h-4" />
+                                                </button>
+
+                                                {isMenuOpen && (
+                                                    <div
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        className="absolute right-0 top-full mt-1 w-36 bg-surface border border-border rounded-xl shadow-soft py-1 z-20"
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => handleStartRename(e, session)}
+                                                            className="w-full px-3 py-2 text-left text-sm text-text-primary hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                                                        >
+                                                            <FiEdit2 className="w-3.5 h-3.5 text-text-secondary" />
+                                                            <span>Đổi tên</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => handleDeleteSession(e, session.id)}
+                                                            className="w-full px-3 py-2 text-left text-sm text-error hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                                                        >
+                                                            <FiTrash2 className="w-3.5 h-3.5" />
+                                                            <span>Xóa</span>
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
                                 );
                             })

@@ -14,6 +14,7 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ChatSessionResponse {
     Long sessionId;
+    String title;
     LocalDateTime startedAt;
     LocalDateTime updatedAt;
     List<ChatMessageResponse> messages;

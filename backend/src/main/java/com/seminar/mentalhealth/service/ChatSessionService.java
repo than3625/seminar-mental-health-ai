@@ -58,12 +58,24 @@ public class ChatSessionService {
             session.setDeleted(true);
         chatSessionRepository.save(session);
     }
+    public ChatSessionResponse updateSessionTitle(Long sessionId, String currentUsername, String newTitle){
+        ChatSession session = chatSessionRepository.findById(sessionId).orElseThrow(() -> new AppException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+        if (session.isDeleted()){
+            throw new AppException(ErrorCode.CHAT_SESSION_NOT_FOUND);
+        }
+        if (!session.getUser().getUsername().equals(currentUsername)){
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        session.setTitle(newTitle.trim());
+        ChatSession saved = chatSessionRepository.save(session);
+        return mapToResponse(saved);
+    }
     private ChatSessionResponse mapToResponse(ChatSession session) {
         List<ChatMessageResponse> messageResponses = chatMessageRepository
                 .findBySession_SessionIdOrderByCreatedAtAsc(session.getSessionId())
                 .stream()
                 .map(m -> ChatMessageResponse.builder()
-                        .messageId(m.getMessageId()) // Đổi thành m.getId() nếu entity dùng field 'id'
+                        .messageId(m.getMessageId())
                         .sender(m.getSender())
                         .content(m.getContent())
                         .createdAt(m.getCreatedAt())
@@ -72,6 +84,7 @@ public class ChatSessionService {
 
         return ChatSessionResponse.builder()
                 .sessionId(session.getSessionId())
+                .title(session.getTitle())
                 .startedAt(session.getStartedAt())
                 .updatedAt(session.getUpdatedAt())
                 .messages(messageResponses)

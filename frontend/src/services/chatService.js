@@ -34,6 +34,11 @@ export const chatService = {
         return res?.data !== undefined ? res.data : res;
     },
 
+    updateSessionTitle: async (sessionId, title) => {
+        const res = await apiClient.put(`/chat-sessions/${sessionId}/title`, { title });
+        return res?.data?.result ?? res?.result ?? res;
+    },
+
     // 5. POST /api/chat-sessions/{sessionId}/stream (SSE Streaming + Auto Refresh + Abort)
     streamChat: async (sessionId, message, { onChunk, onDone, onError, signal }) => {
         const doFetch = (token) => {

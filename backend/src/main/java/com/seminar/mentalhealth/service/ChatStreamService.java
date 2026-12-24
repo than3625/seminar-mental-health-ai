@@ -42,6 +42,9 @@ public class ChatStreamService {
     StreamingChatModel streamingChatModel;
     ContextRelevanceGateService contextRelevanceGateService;
 
+    static final String DEFAULT_SESSION_TITLE = "Cuộc trò chuyện mới";
+    static final int MAX_AUTO_TITLE_LENGTH = 40;
+
     public SseEmitter streamChatResponse(
             Long sessionId,
             String userPrompt
@@ -51,6 +54,9 @@ public class ChatStreamService {
 
         SseEmitter emitter = new SseEmitter(600_000L);
         long startTime = System.currentTimeMillis();
+
+        // Kiểm tra tin nhắn đầu tiên
+        boolean isFirstMessage = chatMessageRepository.countBySession_SessionId(sessionId) == 0;
 
         // 1. Lưu message của USER
         ChatMessage userMessage = ChatMessage.builder()
@@ -62,6 +68,14 @@ public class ChatStreamService {
 
         ChatMessage savedUserMessage = chatMessageRepository.save(userMessage);
 
+        boolean hasDefaultTitle = session.getTitle() == null
+                || session.getTitle().isBlank()
+                || DEFAULT_SESSION_TITLE.equals(session.getTitle());
+
+        if (isFirstMessage && hasDefaultTitle) {
+            session.setTitle(buildAutoTitle(userPrompt));
+            chatSessionRepository.save(session);
+        }
 
         // 2. Điều phối toàn bộ memory, Safety Triage, UserContext và RAG qua Gate
         Long userId = session.getUser().getUserId();
@@ -191,5 +205,22 @@ public class ChatStreamService {
 
         session.setUpdatedAt(LocalDateTime.now());
         chatSessionRepository.save(session);
+    }
+    private String buildAutoTitle(String rawMessage) {
+        if (rawMessage == null || rawMessage.isBlank()) {
+            return DEFAULT_SESSION_TITLE;
+        }
+        String cleaned = rawMessage.trim().replaceAll("\\s+", " ");
+        if (cleaned.length() <= MAX_AUTO_TITLE_LENGTH) {
+            return cleaned;
+        }
+        String cut = cleaned.substring(0, MAX_AUTO_TITLE_LENGTH);
+        if (cleaned.charAt(MAX_AUTO_TITLE_LENGTH) != ' ') {
+            int lastSpace = cut.lastIndexOf(' ');
+            if (lastSpace > MAX_AUTO_TITLE_LENGTH / 2) {
+                cut = cut.substring(0, lastSpace);
+            }
+        }
+        return cut.trim() + "...";
     }
 }
