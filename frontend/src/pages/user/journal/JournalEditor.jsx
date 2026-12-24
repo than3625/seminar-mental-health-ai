@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {useNavigate, useParams} from 'react-router-dom';
-import {FiAlertCircle, FiArrowLeft} from 'react-icons/fi';
+import {FiAlertCircle, FiAlertTriangle, FiArrowLeft, FiTrash2} from 'react-icons/fi';
 import { LuSparkles } from "react-icons/lu";
 import Button from '../../../components/ui/Button';
 import toast from 'react-hot-toast';
@@ -30,6 +30,8 @@ const JournalEditor = () => {
 
     const [isSaving, setIsSaving] = useState(false);
     const [isLoadingData, setIsLoadingData] = useState(false);
+    const [showDeleteModal, setShowDeleteModal] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const getAuthUser = () => {
         const userStr = localStorage.getItem('user') || sessionStorage.getItem('user');
@@ -50,7 +52,6 @@ const JournalEditor = () => {
                     const data = response?.result || response?.data || response;
                     setTitle(data?.title || '');
                     setContent(data?.content || '');
-                    // Backend cần trả về các trường này để bind vào UI
                     setSelectedMood(data.moodRecord?.moodLabel?.toLowerCase() || 'calm');
                     setIntensity(data.moodRecord?.score || 6);
                     setCurrentRecordId(data.moodRecord?.recordId || null);
@@ -133,6 +134,30 @@ const JournalEditor = () => {
             setIsSaving(false);
         }
     };
+    const handleDelete = async () => {
+        if (!id) return;
+        setIsDeleting(true);
+
+        const user = getAuthUser();
+        if (!user) {
+            toast.error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+            setIsDeleting(false);
+            setTimeout(() => navigate('/login'), 2000);
+            return;
+        }
+
+        try {
+            await journalService.deleteJournal(id);
+            toast.success("Đã xóa nhật ký thành công!");
+            setShowDeleteModal(false);
+            navigate('/user/journal');
+        } catch (error) {
+            console.error("Lỗi khi xóa nhật ký:", error);
+            toast.error("Không thể xóa nhật ký. Vui lòng thử lại!");
+        } finally {
+            setIsDeleting(false);
+        }
+    };
 
     if (isLoadingData) {
         return <div className="text-center py-20 text-text-secondary">Đang tải dữ liệu bài viết...</div>;
@@ -149,7 +174,6 @@ const JournalEditor = () => {
                 <span>Quay lại</span>
             </button>
 
-            {/* Bố cục 2 cột (Cột viết và Cột AI) */}
             <div className="flex flex-col lg:flex-row gap-8 flex-grow">
 
                 {/* CỘT TRÁI: Khu vực soạn thảo chính */}
@@ -234,18 +258,34 @@ const JournalEditor = () => {
                     </div>
 
                     {/* Footer của form */}
-                    <div className="flex items-center gap-4 mt-auto pt-4 border-t border-border">
-                        <Button
-                            variant="primary"
-                            onClick={handleSave}
-                            isLoading={isSaving}
-                            disabled={!content.trim()}
-                        >
-                            Lưu bài viết
-                        </Button>
-                        <span className="flex items-center text-sm text-text-muted">
-                            <LuSparkles className="mr-1.5" /> Gợi ý AI sẽ cập nhật khi bạn viết
-                        </span>
+                    <div className="mt-auto pt-5 border-t border-border">
+                        <div className="flex items-stretch justify-between gap-3 w-full">
+                            <Button
+                                variant="primary"
+                                onClick={handleSave}
+                                isLoading={isSaving}
+                                disabled={!content.trim()}
+                            >
+                                Lưu bài viết
+                            </Button>
+
+                            {id && (
+                                <Button
+                                    variant="danger"
+                                    onClick={() => setShowDeleteModal(true)}
+                                    disabled={isSaving || isDeleting}
+                                    //className="inline-flex items-center gap-1.5 px-3 py-2 rounded-button text-sm font-medium text-text-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    <FiTrash2 className="w-4 h-4 shrink-0" />
+                                    <span>Xóa bài viết</span>
+                                </Button>
+                            )}
+                        </div>
+                        <p className="flex items-center text-sm text-text-muted">
+                            <LuSparkles className="mr-1.5" />
+                            <span>Gợi ý AI sẽ cập nhật khi bạn viết </span>
+                        </p>
+
                     </div>
 
                 </div>
@@ -269,6 +309,50 @@ const JournalEditor = () => {
                 </div>
 
             </div>
+            {showDeleteModal && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
+                    onClick={() => !isDeleting && setShowDeleteModal(false)}
+                >
+                    <div
+                        className="bg-surface border border-border rounded-card max-w-md w-full p-6 shadow-xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start gap-3.5 mb-4">
+                            <div className="p-2.5 rounded-full bg-danger/10 text-danger shrink-0">
+                                <FiAlertTriangle className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <h3 className="font-heading text-lg font-bold text-text-primary">
+                                    Xóa bài nhật ký?
+                                </h3>
+                                <p className="text-sm text-text-secondary mt-1">
+                                    Hành động này sẽ xóa vĩnh viễn bài nhật ký khỏi hệ thống và không thể hoàn tác.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex justify-end gap-3 mt-6">
+                            <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={() => setShowDeleteModal(false)}
+                                className="px-4 py-2 rounded-button text-sm font-medium border border-border text-text-secondary hover:bg-surface-secondary transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                Hủy
+                            </button>
+                            <Button
+                                type="button"
+                                variant="danger"
+                                isLoading={isDeleting}
+                                onClick={handleDelete}
+                            >
+                                Xóa vĩnh viễn
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
